@@ -109,6 +109,14 @@ export const App: React.FC = () => {
     past: [],
     future: [],
   });
+  const [activeEditRole, setActiveEditRole] = useState<TrackRole | null>(null);
+  const [trackVolumes, setTrackVolumes] = useState<
+    Record<TrackRole, number>
+  >({
+    melody: 1,
+    chords: 0.9,
+    bass: 1,
+  });
 
   const canUndo = history.past.length > 0;
   const canRedo = history.future.length > 0;
@@ -158,11 +166,11 @@ export const App: React.FC = () => {
 
     setIsPlaying(true);
     try {
-      await playSong(songForPlay);
+      await playSong(songForPlay, trackVolumes);
     } finally {
       // we не знаем, когда закончится Transport, поэтому оставляем ручную остановку
     }
-  }, [song, mutedRoles, soloRole]);
+  }, [song, mutedRoles, soloRole, trackVolumes]);
 
   const handleStop = useCallback(() => {
     stopSong();
@@ -735,6 +743,15 @@ export const App: React.FC = () => {
             onUndo={handleUndo}
             onRedo={handleRedo}
             onAddNote={handleAddNote}
+            activeRole={activeEditRole}
+            onActiveRoleChange={setActiveEditRole}
+            trackVolumes={trackVolumes}
+            onTrackVolumeChange={(role, value) =>
+              setTrackVolumes((prev) => ({
+                ...prev,
+                [role]: Math.max(0, Math.min(1, value)),
+              }))
+            }
             mutedRoles={mutedRoles}
             soloRole={soloRole}
             onToggleMute={handleToggleMute}

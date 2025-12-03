@@ -154,6 +154,7 @@ button:not(:disabled):active {
   overflow: hidden;
   border: 1px solid #374151;
   background: #020617;
+  flex: 1;
 }
 
 .pianoroll-piano {
@@ -292,6 +293,41 @@ button:not(:disabled):active {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.pianoroll-main {
+  display: flex;
+  gap: 8px;
+}
+
+.pianoroll-track-sidebar {
+  flex: 0 0 190px;
+  background: #020617;
+  border-radius: 6px;
+  border: 1px solid #374151;
+  padding: 8px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pianoroll-track-sidebar-header {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6b7280;
+  border-bottom: 1px solid #374151;
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+}
+
+.pianoroll-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  max-height: 360px;
 }
 
 .pianoroll-controls {
@@ -580,6 +616,9 @@ label[title]:hover::after {
   align-items: center;
   gap: 4px;
   min-height: 20px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
 }
 
 .pianoroll-legend-color {
@@ -591,6 +630,11 @@ label[title]:hover::after {
 
 .pianoroll-legend-item--dimmed {
   opacity: 0.4;
+}
+
+.pianoroll-legend-item--active {
+  background: rgba(37, 99, 235, 0.15);
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.5);
 }
 
 .pianoroll-legend-track-controls {

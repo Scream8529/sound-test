@@ -20,6 +20,8 @@ interface PianoRollProps {
   canRedo: boolean;
   onUndo: () => void;
   onRedo: () => void;
+  activeRole: TrackRole | null;
+  onActiveRoleChange: (role: TrackRole | null) => void;
   mutedRoles: TrackRole[];
   soloRole: TrackRole | null;
   onToggleMute: (role: TrackRole) => void;
@@ -33,6 +35,8 @@ interface PianoRollProps {
     payload: Pick<Note, "start" | "duration" | "pitch" | "velocity">,
     role: TrackRole,
   ) => void;
+  trackVolumes: Record<TrackRole, number>;
+  onTrackVolumeChange: (role: TrackRole, value: number) => void;
 }
 
 const BASE_BEAT_WIDTH = 40; // px per beat
@@ -134,6 +138,10 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
   onUndo,
   onRedo,
   onAddNote,
+  activeRole,
+  onActiveRoleChange,
+  trackVolumes,
+  onTrackVolumeChange,
   mutedRoles,
   soloRole,
   onToggleMute,
@@ -167,6 +175,7 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
     originalDuration: number;
     clientX: number;
   } | null>(null);
+  const [resizeHoverId, setResizeHoverId] = useState<string | null>(null);
 
   useEffect(() => {
     const cleanup = onPositionUpdate(setPlaybackPosition);
@@ -209,6 +218,7 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
   const ROW_HEIGHT = BASE_ROW_HEIGHT * zoom;
 
   const getNewNoteRole = (): TrackRole => {
+    if (activeRole) return activeRole;
     if (soloRole) return soloRole;
     const melodyTrack = song?.tracks.find((t) => t.role === "melody");
     if (melodyTrack) return melodyTrack.role as TrackRole;
@@ -388,8 +398,8 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
 
   // Применяем Mute/Solo для отображения нот
   const notesWithRole = allNotesWithRole.filter(({ role }) => {
-    if (soloRole) {
-      return role === soloRole;
+    if (soloRole && role !== soloRole) {
+      return false;
     }
     return !mutedRoles.includes(role);
   });
@@ -488,76 +498,34 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
           <div className="pianoroll-info">
             <div className="pianoroll-info-main">
               <span>
-                {song.settings.scale.root} {song.settings.scale.type} | {song.settings.tempo} BPM | {song.settings.grid.timeSignature.beatsPerBar}/{song.settings.grid.timeSignature.beatUnit} | {song.settings.grid.bars} bars
+                {song.settings.scale.root} {song.settings.scale.type} |{" "}
+                {song.settings.tempo} BPM |{" "}
+                {song.settings.grid.timeSignature.beatsPerBar}/
+                {song.settings.grid.timeSignature.beatUnit} |{" "}
+                {song.settings.grid.bars} bars
               </span>
               <span className="pianoroll-info-stats">
                 {notesWithRole.length} notes •
-                {song.tracks.filter(t => t.role === "melody").reduce((sum, t) => sum + t.notes.length, 0)} melody •
-                {song.tracks.filter(t => t.role === "chords").reduce((sum, t) => sum + t.notes.length, 0)} chords •
-                {song.tracks.filter(t => t.role === "bass").reduce((sum, t) => sum + t.notes.length, 0)} bass
+                {song.tracks
+                  .filter((t) => t.role === "melody")
+                  .reduce((sum, t) => sum + t.notes.length, 0)}{" "}
+                melody •
+                {song.tracks
+                  .filter((t) => t.role === "chords")
+                  .reduce((sum, t) => sum + t.notes.length, 0)}{" "}
+                chords •
+                {song.tracks
+                  .filter((t) => t.role === "bass")
+                  .reduce((sum, t) => sum + t.notes.length, 0)}{" "}
+                bass
               </span>
-            </div>
-            <div className="pianoroll-legend">
-              {song.tracks.map((track) => {
-                const role = track.role as TrackRole;
-                const isMuted = mutedRoles.includes(role);
-                const isSolo = soloRole === role;
-                const isDimmed = soloRole
-                  ? !isSolo
-                  : isMuted;
-                return (
-                  <div
-                    key={track.id}
-                    className={
-                      "pianoroll-legend-item" +
-                      (isDimmed ? " pianoroll-legend-item--dimmed" : "")
-                    }
-                  >
-                    <div
-                      className="pianoroll-legend-color"
-                      style={{
-                        backgroundColor:
-                          role === "melody"
-                            ? "#e91e63"
-                            : role === "chords"
-                              ? "#4caf50"
-                              : "#2196f3",
-                      }}
-                    />
-                    <span>{track.name} ({track.notes.length})</span>
-                    <div className="pianoroll-legend-track-controls">
-                      <button
-                        type="button"
-                        className={
-                          "track-toggle-btn track-toggle-btn--mute" +
-                          (isMuted && !soloRole ? " track-toggle-btn--active" : "")
-                        }
-                        title="Mute: отключить этот трек при воспроизведении"
-                        onClick={() => onToggleMute(role)}
-                      >
-                        M
-                      </button>
-                      <button
-                        type="button"
-                        className={
-                          "track-toggle-btn track-toggle-btn--solo" +
-                          (isSolo ? " track-toggle-btn--active" : "")
-                        }
-                        title="Solo: оставить только этот трек"
-                        onClick={() => onToggleSolo(role)}
-                      >
-                        S
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           </div>
         )}
       </div>
-      <div className="pianoroll-wrapper">
-        <div className="pianoroll-piano">
+      <div className="pianoroll-main">
+        <div className="pianoroll-wrapper">
+          <div className="pianoroll-piano">
           {Array.from({ length: PITCH_RANGE }).map((_, i) => {
             const pitch = MAX_PITCH - i;
             const octave = Math.floor(pitch / 12) - 1;
@@ -589,9 +557,9 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
             );
           })}
         </div>
-        <div
-          className="pianoroll-grid"
-          style={{ width, height }}
+          <div
+            className="pianoroll-grid"
+            style={{ width, height }}
           onMouseDown={(e) => {
             if (e.button !== 0) return;
             if (!song) return;
@@ -612,7 +580,7 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
               clientX: e.clientX,
             });
           }}
-        >
+          >
           {Array.from({ length: beats }).map((_, beat) => {
             const beatsPerBar = song.settings.grid.timeSignature.beatsPerBar;
             const isBarLine = beat % beatsPerBar === 0;
@@ -648,6 +616,7 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
             />
           )}
           {allNotesWithRole.map(({ note, role }) => {
+            const isEditableRole = !activeRole || role === activeRole;
             const isMutedForView = soloRole
               ? role !== soloRole
               : mutedRoles.includes(role);
@@ -662,50 +631,81 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
                     BEAT_WIDTH,
                     ROW_HEIGHT,
                   ),
-                  opacity: isMutedForView ? 0.25 : undefined,
+                  opacity:
+                    isMutedForView || !isEditableRole ? 0.25 : undefined,
+                  cursor: !isEditableRole
+                    ? "not-allowed"
+                    : resizeHoverId === note.id
+                      ? "ew-resize"
+                      : "pointer",
                 }}
                 onMouseDown={(e) => {
+                  if (!isEditableRole) return;
                   if (e.button !== 0) return; // только левая кнопка
                   e.stopPropagation();
-                  const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-                  const edgeThreshold = 6; // px от правого края для resize
-                  if (e.clientX >= rect.right - edgeThreshold) {
-                    // режим растягивания
-                    setResizeState({
-                      noteId: note.id,
-                      originalDuration: note.duration,
-                      clientX: e.clientX,
-                    });
-                  } else {
-                    // обычный drag ноты
-                    setDragState({
-                      noteId: note.id,
-                      originalStart: note.start,
-                      originalPitch: note.pitch,
-                      clientX: e.clientX,
-                      clientY: e.clientY,
-                    });
-                  }
+                  // обычный drag ноты (растягивание обрабатывается отдельной ручкой)
+                  setDragState({
+                    noteId: note.id,
+                    originalStart: note.start,
+                    originalPitch: note.pitch,
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                  });
                 }}
                 onDoubleClick={(e) => {
+                  if (!isEditableRole) return;
                   e.stopPropagation();
                   onDeleteNote(note.id);
                 }}
                 onMouseEnter={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
-                  const gridRect =
-                    e.currentTarget.parentElement?.getBoundingClientRect();
-                  if (gridRect) {
-                    setHoveredNote({
-                      note,
-                      role,
-                      x: rect.left + rect.width / 2,
-                      y: rect.top - 10,
-                    });
+                  setHoveredNote({
+                    note,
+                    role,
+                    x: rect.left + rect.width / 2,
+                    y: rect.top - 10,
+                  });
+                }}
+                onMouseLeave={() => {
+                  setHoveredNote(null);
+                  if (resizeHoverId === note.id) {
+                    setResizeHoverId(null);
                   }
                 }}
-                onMouseLeave={() => setHoveredNote(null)}
-              />
+              >
+                {/* Ручка для изменения длины ноты */}
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    right: 0,
+                    width: 6,
+                    height: "100%",
+                    cursor: "ew-resize",
+                    background:
+                      hoveredNote?.note.id === note.id
+                        ? "rgba(255,255,255,0.35)"
+                        : "transparent",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.stopPropagation();
+                    setResizeHoverId(note.id);
+                  }}
+                  onMouseLeave={(e) => {
+                    e.stopPropagation();
+                    setResizeHoverId((id) => (id === note.id ? null : id));
+                  }}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    setResizeState({
+                      noteId: note.id,
+                      originalDuration: note.duration,
+                      clientX: e.clientX,
+                    });
+                  }}
+                />
+              </div>
             );
           })}
           {/* Tooltip для ноты */}
@@ -771,7 +771,105 @@ export const PianoRoll: React.FC<PianoRollProps> = ({
               </div>
             </div>
           )}
+          </div>
         </div>
+        {song && (
+          <div className="pianoroll-track-sidebar">
+            <div className="pianoroll-track-sidebar-header">
+              <span>Tracks</span>
+            </div>
+            <div className="pianoroll-track-list">
+              {song.tracks.map((track) => {
+                const role = track.role as TrackRole;
+                const isMuted = mutedRoles.includes(role);
+                const isSolo = soloRole === role;
+                const isActive = activeRole === role;
+                const isDimmed = soloRole
+                  ? !isSolo
+                  : isMuted || (!!activeRole && !isActive);
+                return (
+                  <div
+                    key={track.id}
+                    className={
+                      "pianoroll-legend-item" +
+                      (isDimmed ? " pianoroll-legend-item--dimmed" : "") +
+                      (isActive ? " pianoroll-legend-item--active" : "")
+                    }
+                    onClick={() =>
+                      onActiveRoleChange(
+                        activeRole === role ? null : (role as TrackRole),
+                      )
+                    }
+                    title="Клик — выбрать дорожку для редактирования"
+                  >
+                    <div
+                      className="pianoroll-legend-color"
+                      style={{
+                        backgroundColor:
+                          role === "melody"
+                            ? "#e91e63"
+                            : role === "chords"
+                              ? "#4caf50"
+                              : "#2196f3",
+                      }}
+                    />
+                    <span>
+                      {track.name} ({track.notes.length})
+                    </span>
+                    <div className="pianoroll-legend-track-controls">
+                      <button
+                        type="button"
+                        className={
+                          "track-toggle-btn track-toggle-btn--mute" +
+                          (isMuted && !soloRole
+                            ? " track-toggle-btn--active"
+                            : "")
+                        }
+                        title="Mute: отключить этот трек при воспроизведении"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleMute(role);
+                        }}
+                      >
+                        M
+                      </button>
+                      <button
+                        type="button"
+                        className={
+                          "track-toggle-btn track-toggle-btn--solo" +
+                          (isSolo ? " track-toggle-btn--active" : "")
+                        }
+                        title="Solo: оставить только этот трек"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleSolo(role);
+                        }}
+                      >
+                        S
+                      </button>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={trackVolumes[role] ?? 1}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          onTrackVolumeChange(
+                            role,
+                            Number(e.target.value) || 0,
+                          );
+                        }}
+                        title="Громкость дорожки"
+                        style={{ width: 60 }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
